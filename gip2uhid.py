@@ -116,9 +116,11 @@ def gip_to_hid_report1(pkt: bytes, guide: int) -> bytes:
     return struct.pack("<BHHHHHHBBBB", 0x01, lx_u, ly_u, rx_u, ry_u, lt & 0x3FF, rt & 0x3FF, dpad, b1, b2, 0)
 
 
-def scale_to_gip(val: int, scale: float) -> int:
-    v = int(round(min(100, max(0, val)) * 127.0 / 100.0 * scale))
-    return min(127, max(0, v))
+def scale_to_gip(val: int, scale: float, full_range: bool = False) -> int:
+    v = min(100, max(0, val))
+    if full_range:
+        v = v * 127.0 / 100.0
+    return min(127, max(0, int(round(v * scale))))
 
 
 def parse_hex(val: str) -> int:
@@ -130,6 +132,11 @@ def main():
     parser.add_argument("--vid", type=parse_hex, default=0x37D7, help="USB Vendor ID in hex (default: 37d7)")
     parser.add_argument("--pid", type=parse_hex, default=0x2801, help="USB Product ID in hex (default: 2801)")
     parser.add_argument("--scale", type=float, default=1.0, help="Linear rumble scale multiplier (default: 1.0)")
+    parser.add_argument(
+        "--full-range",
+        action="store_true",
+        help="Map Bluetooth 0..100 rumble values to GIP 0..127 full range (default: off)",
+    )
     parser.add_argument("--debug", action="store_true", help="Print incoming HID rumble reports")
     args = parser.parse_args()
 
@@ -215,10 +222,10 @@ def main():
                 rep = buf[4:4 + size]
                 if len(rep) >= 6 and rep[0] == 0x03:
                     mask = rep[1]
-                    lt = scale_to_gip(rep[2], args.scale) if (mask & 0x08 or mask == 0x0F) else 0
-                    rt = scale_to_gip(rep[3], args.scale) if (mask & 0x04 or mask == 0x0F) else 0
-                    lg = scale_to_gip(rep[4], args.scale) if (mask & 0x02 or mask == 0x0F) else 0
-                    rg = scale_to_gip(rep[5], args.scale) if (mask & 0x01 or mask == 0x0F) else 0
+                    lt = scale_to_gip(rep[2], args.scale, args.full_range) if (mask & 0x08 or mask == 0x0F) else 0
+                    rt = scale_to_gip(rep[3], args.scale, args.full_range) if (mask & 0x04 or mask == 0x0F) else 0
+                    lg = scale_to_gip(rep[4], args.scale, args.full_range) if (mask & 0x02 or mask == 0x0F) else 0
+                    rg = scale_to_gip(rep[5], args.scale, args.full_range) if (mask & 0x01 or mask == 0x0F) else 0
                     if mask == 0:
                         lt = rt = lg = rg = 0
                     dur = rep[6] if len(rep) >= 7 else 0xFF

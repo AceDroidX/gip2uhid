@@ -33,6 +33,7 @@ Userspace Linux bridge that exposes wired Xbox GIP controllers as a virtual Xbox
    Optional flags:
    - `--vid 37d7 --pid 2801` — target USB VID/PID in hex (defaults to Flydigi Vader 5S)
    - `--scale 1.0` — linear rumble multiplier
+   - `--full-range` — map Bluetooth `0..100` rumble values to GIP `0..127` full range (default: off)
    - `--debug` — print incoming HID rumble packets
 
    Press `Ctrl+C` to stop cleanly and re-attach the kernel driver.
