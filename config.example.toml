@@ -1,0 +1,17 @@
+# gip2uhid local configuration
+# Copy to config.toml or generate interactively with `python3 scripts/configure.py`.
+
+# Target USB VID/PID in 4-digit hex. Leave empty ("") to auto-detect wired Xbox GIP controllers.
+vid = ""
+pid = ""
+
+# Linear rumble multiplier (default: 1.0)
+scale = 1.0
+
+# Map Bluetooth 0..100 rumble values to GIP 0..127 full range (default: false)
+full_range = false
+
+# Used by scripts/install-udev.sh:
+# Auto-bind controller to `xpad` via /sys/bus/usb/drivers/xpad/new_id on plug-in.
+# Set to false if your controller is already natively supported by xpad/xone.
+xpad_bind = false

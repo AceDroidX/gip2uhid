@@ -12,7 +12,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-python3 "$SCRIPT_DIR/gip2uhid.py" &
+extra_args=()
+if [[ -n "${GIP2UHID_ARGS:-}" ]]; then
+    # shellcheck disable=SC2206
+    extra_args=($GIP2UHID_ARGS)
+fi
+
+python3 "$SCRIPT_DIR/gip2uhid.py" "${extra_args[@]}" &
 BRIDGE_PID=$!
 sleep 1
 

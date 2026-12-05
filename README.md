@@ -13,53 +13,49 @@ Userspace Linux bridge that exposes wired Xbox GIP controllers as a virtual Xbox
 ## Requirements
 
 - Linux kernel with `uhid` support (`/dev/uhid`)
-- Python 3 + `pyusb` (e.g. `sudo pacman -S python-pyusb` or `pip install -r requirements.txt`)
+- Python 3.11+ and `pyusb` (e.g. `sudo pacman -S python-pyusb` or `pip install -r requirements.txt`)
 
 ## Setup
 
-### 1. Find your controller's VID/PID (skip if using Flydigi Vader 5S)
+### 1. Detect controller and generate `config.toml`
 
-The repository defaults to **Flydigi Vader 5S (`37d7:2801`)**. If you use another wired Xbox GIP controller, run `lsusb` to get its 4-digit hex `VID:PID` (for example `ID 045e:0b12` -> `VID=045e`, `PID=0b12`):
-
-```bash
-lsusb
-```
-
-### 2. Configure and install udev rules
-
-> Note: Keep the `60-` filename prefix (must be `< 73`) so rules run before `73-seat-late.rules` and `uaccess` takes effect.
-
-- **`udev/60-uhid-uaccess.rules`** (universal, no changes needed): grants the logged-in user `uaccess` permission on `/dev/uhid` and the virtual Xbox Series Bluetooth `hidraw` device (`0005:045E:0B13.*`), allowing `gip2uhid` and SDL HIDAPI to run without root.
-- **`udev/60-gip-usb-uaccess.rules`** (controller-specific, defaults to `37d7:2801`):
-  - **USB access rule (`TAG+="uaccess"`)**: grants user-space USB access to the controller. If using another controller, replace `37d7` / `2801` with your `VID` / `PID`.
-  - **`xpad` auto-bind rule (`RUN+="... xpad/new_id"`)**: dynamically binds `37d7:2801` to `xpad` on plug-in so the controller still works normally when `gip2uhid` is not running. If your controller is already natively supported by `xpad` or `xone`, you can delete this line; otherwise, update `37d7` and `2801` in both `ATTRS` and `echo` to your `VID` / `PID`.
-
-Install and reload the rules:
+Plug in your wired Xbox GIP controller and run the interactive configuration script (no root required):
 
 ```bash
-sudo cp udev/60-uhid-uaccess.rules /etc/udev/rules.d/
-sudo cp udev/60-gip-usb-uaccess.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger --action=change
+python3 scripts/configure.py
 ```
+
+It automatically scans USB GIP interfaces (`Class 0xFF / SubClass 0x47 / Protocol 0xD0`), lets you pick your controller (or enter VID/PID manually), recommends whether to enable `xpad` auto-binding based on whether a kernel driver is already attached, and saves your settings to `config.toml` (gitignored; see `config.example.toml` for all fields).
+
+### 2. Install udev rules
+
+Run the installer script to generate and install the udev rules from `config.toml`:
+
+```bash
+sudo ./scripts/install-udev.sh
+```
+
+This installs two rules into `/etc/udev/rules.d/` (keeping the `60-` prefix `< 73` so they run before `73-seat-late.rules` for `uaccess`):
+- `60-uhid-uaccess.rules` — grants user access (`uaccess`) to `/dev/uhid` and the virtual Xbox Series Bluetooth `hidraw` device (`0005:045E:0B13.*`) so `gip2uhid` and SDL HIDAPI work without root.
+- `60-gip-usb-uaccess.rules` — generated from `config.toml` (`vid`, `pid`, `xpad_bind`) to grant user-space USB access (`uaccess`) and optionally auto-bind `xpad` via `new_id` on plug-in.
+
+> Tip: You can preview the generated rules without modifying `/etc/udev/rules.d/` via `./scripts/install-udev.sh --dry-run`. Reference rule files are also kept in `udev/` if you prefer manual installation.
 
 Unplug and replug your controller to apply the rules.
 
 ### 3. Run the bridge
 
-- Flydigi Vader 5S (`37d7:2801`):
-  ```bash
-  python3 gip2uhid.py
-  ```
-- Other wired GIP controllers (pass your `VID` / `PID` in hex):
-  ```bash
-  python3 gip2uhid.py --vid <VID> --pid <PID>
-  ```
+```bash
+python3 gip2uhid.py
+```
+
+Configuration priority is **CLI flags > `config.toml` > auto-detect** (if neither CLI nor `config.toml` specifies `vid`/`pid`, `gip2uhid.py` automatically scans for a connected wired Xbox GIP controller).
 
 Optional flags:
-- `--vid 37d7 --pid 2801` — target USB VID/PID in hex (defaults to Flydigi Vader 5S)
+- `--config PATH` — custom `config.toml` path (default: `<repo>/config.toml`)
+- `--vid VID --pid PID` — target USB VID/PID in hex (overrides `config.toml` / auto-detect)
 - `--scale 1.0` — linear rumble multiplier
-- `--full-range` — map Bluetooth `0..100` rumble values to GIP `0..127` full range (default: off)
+- `--full-range` / `--no-full-range` — map Bluetooth `0..100` rumble values to GIP `0..127` full range (default: `config.toml` or off)
 - `--debug` — print incoming HID rumble packets
 
 Press `Ctrl+C` to stop cleanly, stop rumble, destroy the virtual device, and re-attach the kernel driver.
@@ -67,9 +63,10 @@ Press `Ctrl+C` to stop cleanly, stop rumble, destroy the virtual device, and re-
 ## Steam / Proton Usage
 
 1. Disable **Steam Input** in the game's **Properties → Controller**.
-2. If you use a different controller (or want extra flags such as `--full-range`), add `--vid <VID> --pid <PID>` to the `python3 "$SCRIPT_DIR/gip2uhid.py"` line in `scripts/steam-wrapper.sh`.
-3. Set Launch Options (example for `proton-cachyos`):
+2. Set Launch Options (example for `proton-cachyos`; `steam-wrapper.sh` automatically reads `config.toml` or auto-detects your controller):
 
 ```bash
 PROTON_USE_SDL=1 PROTON_NO_STEAMINPUT=1 SDL_JOYSTICK_HIDAPI=1 SDL_JOYSTICK_HIDAPI_XBOX=1 SDL_JOYSTICK_HIDAPI_XBOX_ONE=1 /path/to/gip2uhid/scripts/steam-wrapper.sh %command%
 ```
+
+To pass per-game overrides without editing any files, set `GIP2UHID_ARGS` in Launch Options (e.g. `GIP2UHID_ARGS="--full-range --scale 1.2"`).

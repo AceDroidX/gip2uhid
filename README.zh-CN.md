@@ -13,53 +13,49 @@
 ## 环境要求
 
 - 支持 `uhid` 的 Linux 内核（存在 `/dev/uhid`）
-- Python 3 与 `pyusb`（例如 Arch/CachyOS 可执行 `sudo pacman -S python-pyusb`，或 `pip install -r requirements.txt`）
+- Python 3.11+ 与 `pyusb`（例如 Arch/CachyOS 可执行 `sudo pacman -S python-pyusb`，或 `pip install -r requirements.txt`）
 
 ## 安装与配置
 
-### 1. 查询手柄的 VID/PID（飞智黑武士 5S 用户可跳过）
+### 1. 扫描手柄并生成 `config.toml`
 
-本仓库默认配置对应 **飞智黑武士 5S（`37d7:2801`）**。如果你使用的是其他型号的有线 Xbox GIP 手柄，先执行 `lsusb` 查看其四位十六进制 `VID:PID`（例如 `ID 045e:0b12` 即 `VID=045e`、`PID=0b12`）：
-
-```bash
-lsusb
-```
-
-### 2. 配置并安装 udev 规则
-
-> 注意：规则文件名前缀必须小于 `73`（保持 `60-` 即可），以确保在 `73-seat-late.rules` 之前执行并正确生效 `uaccess` 权限。
-
-- **`udev/60-uhid-uaccess.rules`**（通用，无需修改）：为当前登录用户授予 `/dev/uhid` 以及虚拟 Xbox Series 蓝牙手柄对应 `hidraw` 设备（`0005:045E:0B13.*`）的访问权限（`uaccess`），使 `gip2uhid` 与 SDL HIDAPI 无需 root 即可运行。
-- **`udev/60-gip-usb-uaccess.rules`**（按手柄配置，默认 `37d7:2801`）：
-  - **USB 访问权限规则（`TAG+="uaccess"`）**：授予用户态直接访问该 USB 手柄的权限。使用其他型号手柄时，请将 `37d7` 和 `2801` 替换为你的 `VID` / `PID`。
-  - **`xpad` 自动绑定规则（`RUN+="... xpad/new_id"`）**：在手柄插入时自动加载 `xpad` 并写入 `new_id`，确保未运行 `gip2uhid` 时手柄也能正常使用。如果你的手柄已被 Linux 内核的 `xpad` / `xone` 原生识别，可直接删除这一行；否则需同步替换该行 `ATTRS` 与 `echo` 中的 `37d7`、`2801`。
-
-复制规则并重载 udev：
+插入你的有线 Xbox GIP 手柄，运行交互式配置脚本（无需 root）：
 
 ```bash
-sudo cp udev/60-uhid-uaccess.rules /etc/udev/rules.d/
-sudo cp udev/60-gip-usb-uaccess.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger --action=change
+python3 scripts/configure.py
 ```
+
+脚本会自动扫描 USB GIP 接口特征（`Class 0xFF / SubClass 0x47 / Protocol 0xD0`），列出已识别的手柄供你选择（也支持手动输入或留空自动扫描），并根据当前是否已绑定内核驱动智能建议是否开启 `xpad_bind`，最终将配置保存到仓库根目录的 `config.toml`（已加入 `.gitignore`，完整字段说明见 `config.example.toml`）。
+
+### 2. 一键安装 udev 规则
+
+运行安装脚本，根据 `config.toml` 自动生成并安装 udev 规则：
+
+```bash
+sudo ./scripts/install-udev.sh
+```
+
+脚本会在 `/etc/udev/rules.d/` 安装两条规则（保持 `60-` 前缀小于 `73`，确保在 `73-seat-late.rules` 之前生效 `uaccess`）：
+- `60-uhid-uaccess.rules`：为当前登录用户授予 `/dev/uhid` 以及虚拟 Xbox Series 蓝牙手柄对应 `hidraw` 设备（`0005:045E:0B13.*`）的访问权限（`uaccess`），使 `gip2uhid` 与 SDL HIDAPI 无需 root 即可运行。
+- `60-gip-usb-uaccess.rules`：根据 `config.toml` 中的 `vid`、`pid`、`xpad_bind` 自动生成，授予用户态 USB 访问权限，并在开启 `xpad_bind` 时附加插入自动绑定 `xpad` 驱动的规则。
+
+> 提示：执行 `./scripts/install-udev.sh --dry-run` 可在不修改系统文件的前提下预览将生成的规则内容；如需手动配置，仓库 `udev/` 目录下仍保留参考规则文件。
 
 完成后重新插拔一次手柄使规则生效。
 
 ### 3. 运行桥接程序
 
-- 飞智黑武士 5S（`37d7:2801`）：
-  ```bash
-  python3 gip2uhid.py
-  ```
-- 其他有线 GIP 手柄（传入你的十六进制 `VID` / `PID`）：
-  ```bash
-  python3 gip2uhid.py --vid <VID> --pid <PID>
-  ```
+```bash
+python3 gip2uhid.py
+```
+
+参数优先级为 **命令行参数 > `config.toml` > 自动扫描**（若命令行和 `config.toml` 均未指定 `vid`/`pid`，`gip2uhid.py` 会自动扫描当前插入的有线 Xbox GIP 手柄）。
 
 常用参数：
-- `--vid 37d7 --pid 2801`：指定目标 USB VID/PID（十六进制，默认飞智黑武士 5S）
-- `--scale 1.0`：震动线性倍率（默认 `1.0`）
-- `--full-range`：开启蓝牙 `0..100` 到 GIP `0..127` 满量程等比映射（默认关闭，不映射）
+- `--config PATH`：指定配置文件路径（默认仓库根目录 `config.toml`）
+- `--vid VID --pid PID`：指定目标 USB VID/PID（十六进制，覆盖 `config.toml` 与自动扫描）
+- `--scale 1.0`：震动线性倍率（默认读取 `config.toml` 或 `1.0`）
+- `--full-range` / `--no-full-range`：开关蓝牙 `0..100` 到 GIP `0..127` 满量程等比映射（默认读取 `config.toml` 或关闭）
 - `--debug`：打印收到的 HID 震动报告详情
 
 按 `Ctrl+C` 退出时会自动停止震动、销毁虚拟设备并重新挂回内核驱动。
@@ -67,12 +63,11 @@ sudo udevadm trigger --action=change
 ## 在 Steam / Proton 中使用
 
 1. 在 Steam 游戏 **属性 → 控制器** 中选择 **禁用 Steam 输入**。
-2. 如使用其他型号手柄（或需附加 `--full-range` 等参数），请修改 `scripts/steam-wrapper.sh` 中的 `python3 "$SCRIPT_DIR/gip2uhid.py"` 一行，补上 `--vid <VID> --pid <PID>` 等参数。
-3. 在 **启动选项** 中配置环境变量（以 `proton-cachyos` 为例，可将路径替换为你的实际仓库路径）：
+2. 在 **启动选项** 中配置环境变量（以 `proton-cachyos` 为例，可将路径替换为你的实际仓库路径；`steam-wrapper.sh` 会自动读取 `config.toml` 或自动扫描手柄）：
    ```bash
    PROTON_USE_SDL=1 PROTON_NO_STEAMINPUT=1 SDL_JOYSTICK_HIDAPI=1 SDL_JOYSTICK_HIDAPI_XBOX=1 SDL_JOYSTICK_HIDAPI_XBOX_ONE=1 /path/to/gip2uhid/scripts/steam-wrapper.sh %command%
    ```
-   `steam-wrapper.sh` 会在游戏启动前自动拉起 `gip2uhid.py`，并在游戏退出后自动清理恢复原驱动。
+   `steam-wrapper.sh` 会在游戏启动前自动拉起 `gip2uhid.py`，并在游戏退出后自动清理恢复原驱动。如需为单个游戏临时覆盖参数，可在启动选项中附加 `GIP2UHID_ARGS`（例如 `GIP2UHID_ARGS="--full-range --scale 1.2"`），无需修改脚本。
 
 ## 开源协议
 
