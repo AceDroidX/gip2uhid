@@ -1,0 +1,2 @@
+KERNEL=="uhid", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", KERNELS=="0005:045E:0B13.*", MODE="0660", TAG+="uaccess"

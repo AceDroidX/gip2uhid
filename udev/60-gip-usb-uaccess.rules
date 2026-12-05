@@ -1,0 +1,2 @@
+# Grant user-space USB access for Flydigi Vader 5S (37d7:2801)
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="37d7", ATTRS{idProduct}=="2801", MODE="0660", TAG+="uaccess"
