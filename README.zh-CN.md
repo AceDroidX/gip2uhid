@@ -17,7 +17,9 @@
 
 ## 安装与配置
 
-1. **安装 udev 规则**（如使用其他型号的有线 GIP 手柄，请修改 `60-gip-usb-uaccess.rules` 中的 `idVendor` 和 `idProduct`；注意文件名前缀必须小于 `73`，确保在 `73-seat-late.rules` 之前触发 `uaccess`）：
+1. **安装 udev 规则**（注意文件名前缀必须小于 `73`，确保在 `73-seat-late.rules` 之前触发 `uaccess`）：
+   - `udev/60-uhid-uaccess.rules`：为当前登录用户授予 `/dev/uhid` 以及虚拟 Xbox Series 蓝牙手柄对应 `hidraw` 设备（`0005:045E:0B13.*`）的访问权限（`uaccess`），使 `gip2uhid` 与 SDL HIDAPI 无需 root 即可运行。
+   - `udev/60-gip-usb-uaccess.rules`：为有线 GIP 手柄（默认飞智黑武士 5S `37d7:2801`）授予用户态 USB 访问权限，并在插入时自动加载 `xpad` 并通过 `new_id` 绑定驱动（以便未运行 `gip2uhid` 时手柄也能正常使用）。如使用其他型号手柄，请修改其中的 `idVendor` 和 `idProduct`（若内核已原生支持，可删除 `xpad` 绑定行）。
    ```bash
    sudo cp udev/60-uhid-uaccess.rules /etc/udev/rules.d/
    sudo cp udev/60-gip-usb-uaccess.rules /etc/udev/rules.d/

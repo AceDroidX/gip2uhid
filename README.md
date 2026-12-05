@@ -17,7 +17,9 @@ Userspace Linux bridge that exposes wired Xbox GIP controllers as a virtual Xbox
 
 ## Setup
 
-1. Install the udev rules (adjust VID/PID in `60-gip-usb-uaccess.rules` if using another controller; note the `60-` prefix must run before `73-seat-late.rules` so `uaccess` applies):
+1. Install the udev rules (note the `60-` prefix must run before `73-seat-late.rules` so `uaccess` applies):
+   - `udev/60-uhid-uaccess.rules` — grants user access (`uaccess`) to `/dev/uhid` and the virtual Xbox Series Bluetooth `hidraw` device (`0005:045E:0B13.*`) so `gip2uhid` and SDL HIDAPI work without root.
+   - `udev/60-gip-usb-uaccess.rules` — grants user USB access (`uaccess`) to the wired GIP controller (defaults to Flydigi Vader 5S `37d7:2801`) and dynamically binds it to `xpad` on plug-in via `new_id` so it works normally when `gip2uhid` is not running. Adjust `idVendor`/`idProduct` for other controllers (and omit the `xpad` line if your controller is already natively supported).
    ```bash
    sudo cp udev/60-uhid-uaccess.rules /etc/udev/rules.d/
    sudo cp udev/60-gip-usb-uaccess.rules /etc/udev/rules.d/
